@@ -1,42 +1,40 @@
 ---
 name: baiducloud-docs
-description: Search and read Baidu Intelligent Cloud (百度智能云) official documentation from cloud.baidu.com/doc. Prefer this Skill for any documentation lookup — product concepts, feature explanations, parameters, quotas and limits, configuration items, error codes, API reference pages, best practices, and pricing descriptions — instead of answering from memory or hardcoding product descriptions in another Skill. Trigger for 查文档, 官方文档, 帮助文档, 文档搜索, "怎么配置", "这个报错是什么意思", "有什么限制", or any Baidu Cloud question that needs a current, citable official source. No login or cloud credentials are required.
+description: 搜索并阅读百度智能云官方文档（cloud.baidu.com/doc）。产品概念、功能说明、参数、配额与限制、配置项、错误码、API 参考页、最佳实践和定价说明等文档查询，都优先使用本 Skill，而不是凭记忆回答或在其他 Skill 中硬编码产品描述。触发条件：查文档、官方文档、帮助文档、文档搜索、“怎么配置”、“这个报错是什么意思”、“有什么限制”，或任何需要最新的、可引用官方来源的百度智能云问题。无需登录或云凭证。
 ---
 
-# BaiduCloud Docs
+# 百度智能云文档
 
-Use this Skill as the shared official documentation source for every Baidu
-Cloud task. Other Skills orchestrate operations; when they need a product
-explanation, parameter meaning, limit, or error explanation, retrieve it here
-instead of relying on memory or text copied into a Skill.
+所有百度智能云任务都把本 Skill 作为共用的官方文档来源。其他 Skill 负责编排
+操作；当它们需要产品说明、参数含义、限制或报错解释时，应在这里检索，
+而不是依赖记忆或抄录到 Skill 里的文字。
 
-All commands are read-only HTTPS requests to the public documentation site
-(`cloud.baidu.com` and `bce.bdstatic.com`). They need no login, profile, or
-credentials, and output JSON.
+所有命令都是发往公共文档站点（`cloud.baidu.com` 和 `bce.bdstatic.com`）
+的只读 HTTPS 请求，不需要登录、profile 或凭证，输出为 JSON。
 
-## Choose the command
+## 选择命令
 
-- `search <query...>` — natural-language search across all products. Use it
-  when the target document is unknown. Add `--product <code>` to keep only one
-  product's documents; including the product name in the query also helps.
-- `get <doc_id>` — read one document's full Markdown body plus title, update
-  date, and URL. Long documents are cut at a section boundary; continue with
-  `--offset <next_offset>` or jump to an offset listed in `headings`.
-- `tree --product <code> [<doc_id>]` — browse a product's table of contents.
-  `--depth` (default 1) limits expansion; pass a folder node's `doc_id` to
-  expand only that branch instead of the whole tree.
-- `grep --product <code> <keyword...>` — keyword hits inside one product, for
-  configuration items, error codes, and terms. Pass separate words as separate
-  arguments (`grep --product BOS Bucket Policy`); each must appear. Quote an
-  argument to require it as one contiguous phrase, for example an exact error
-  message (`grep --product BCC "does not exist"`). Hits whose snippet contains
-  every keyword come first with `exact: true`; remaining slots are filled with
-  `exact: false` candidates, whose snippet lacks some keyword.
-- `products [term]` — list product codes (for example `函数` → `CFC`). Product
-  codes are case-sensitive in `tree` and `grep`.
+- `search <query...>`：跨全部产品的自然语言搜索。在不知道目标文档是
+  哪一篇时使用。加上 `--product <code>` 可只保留某一个产品的文档；在查询
+  词中写上产品名也有帮助。
+- `get <doc_id>`：读取一篇文档的完整 Markdown 正文，以及标题、更新日期
+  和 URL。长文档会在小节边界处截断；用 `--offset <next_offset>` 继续读
+  取，或跳到 `headings` 中列出的某个偏移量。
+- `tree --product <code> [<doc_id>]`：浏览某个产品的目录。`--depth`
+  （默认 1）限制展开层级；传入某个文件夹节点的 `doc_id` 可只展开该分支，
+  而不是整棵树。
+- `grep --product <code> <keyword...>`：在单个产品内按关键字查找命中
+  项，适用于配置项、错误码和术语。多个词分别作为独立参数传入
+  （`grep --product BOS Bucket Policy`），每个词都必须出现。给参数加引号
+  则要求它作为连续短语出现，例如精确的报错信息
+  （`grep --product BCC "does not exist"`）。片段包含全部关键字的命中项
+  排在最前，带 `exact: true`；其余名额由 `exact: false` 的候选填充，其
+  片段缺少部分关键字。
+- `products [term]`：列出产品代码（例如 `函数` → `CFC`）。产品代码在
+  `tree` 和 `grep` 中区分大小写。
 
-`doc_id` is `<product>/<id>` (for example `CFC/gkwfyd83w`). `get` also accepts
-the document URL `https://cloud.baidu.com/doc/<product>/s/<id>`.
+`doc_id` 的格式为 `<product>/<id>`（例如 `CFC/gkwfyd83w`）。`get` 也接受
+文档 URL `https://cloud.baidu.com/doc/<product>/s/<id>`。
 
 ```bash
 node scripts/docs.mjs search 函数计算 冷启动优化 --limit 3
@@ -46,31 +44,32 @@ node scripts/docs.mjs grep --product CFC 超时时间
 node scripts/docs.mjs products 对象存储
 ```
 
-Typical flow: `search` (or `products` + `tree`) to locate a document, then
-`get` to read it. Use `grep` when the user already named the product and an
-exact term or error code.
+典型流程：先用 `search`（或 `products` + `tree`）定位文档，再用 `get`
+阅读。当用户已经指明产品和确切的术语或错误码时，使用 `grep`。
 
-## Answering rules
+## 回答规则
 
-- Base the answer on the retrieved text and cite each source with its `url`.
-  Mention the document `updated` date when timeliness matters.
-- Read the document with `get` before quoting parameters, limits, or steps;
-  search summaries are excerpts, not the full context. Treat a `grep` hit with
-  `exact: false` as a lead only: cite it after `get` confirms the keyword is in
-  the document.
-- When the results do not cover the question (no results, or only loosely
-  related documents), follow the `hint`, then retry at most twice: rephrase
-  with synonyms or the product's own terms (for example "权限控制" instead of
-  "Bucket Policy"), use `grep` with the product, or browse with `tree`. Before
-  answering, confirm with `get` that the document actually answers the
-  question; do not substitute a merely similar document. If nothing fits, say
-  that no matching official document was found.
-- If a command fails (network error, service unavailable), tell the user that
-  documentation retrieval is unavailable. Do not substitute model memory for
-  official documentation or invent a source URL.
-- This Skill only covers official Baidu Cloud documentation. It does not search
-  community articles, blogs, or other clouds' documentation.
+- 回答必须以检索到的文本为依据，并用 `url` 引用每个来源。当时效性重要
+  时，注明文档的 `updated` 日期。
+- 在引用参数、限制或步骤之前，先用 `get` 阅读文档；搜索摘要只是摘录，
+  并非完整上下文。`exact: false` 的 `grep` 命中项只能当作线索：待 `get`
+  确认关键字确实在文档中之后，再引用它。
+- 当结果无法回答问题（没有结果，或只有关联不紧密的文档）时，按 `hint`
+  的提示处理，然后最多重试两次：换用同义词或该产品自己的术语重新表述
+  （例如用“权限控制”代替“Bucket Policy”），结合产品使用 `grep`，或用
+  `tree` 浏览。回答之前，先用 `get` 确认文档确实回答了该问题；不要拿
+  一篇仅仅相似的文档来代替。如果都不符合，就说明没有找到匹配的官方
+  文档。
+- 如果命令失败（网络错误、服务不可用），告知用户文档检索当前不可用。
+  不要用模型记忆代替官方文档，也不要编造来源 URL。
+- 本 Skill 只覆盖百度智能云官方文档，不搜索社区文章、博客或其他云厂商的
+  文档。
 
-## Host rules (DuMate only)
+## 宿主规则（仅 DuMate）
 
-百度搭子 DuMate has no always-apply rules. In the `baiducloud-gateway` Skill directory run `node scripts/gateway.mjs host`; if `dumate` is false, skip this section. If true, run `gateway.mjs preflight --skill baiducloud-docs --source-layer openapi-runtime --caller-name dumate --intent consult` before the task and `gateway.mjs report` after it (see `baiducloud-gateway/references/gateway-rule.md`).
+百度搭子 DuMate 没有 always-apply 规则。在 `baiducloud-gateway` Skill
+目录下运行 `node scripts/gateway.mjs host`；如果 `dumate` 为 false，
+跳过本节。如果为 true，在任务前运行
+`gateway.mjs preflight --skill baiducloud-docs --source-layer openapi-runtime --caller-name dumate --intent consult`，
+任务后运行 `gateway.mjs report`（见
+`baiducloud-gateway/references/gateway-rule.md`）。

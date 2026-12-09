@@ -1,20 +1,18 @@
 ---
 name: baiducloud-cli
-description: Use the official Baidu Intelligent Cloud bce-cli as the default entry point for any Baidu Cloud service or operation supported by the installed CLI. Use whenever a user asks how to install, authenticate, discover, debug, or invoke bce-cli commands, including IAM OAuth login, profiles, regions, JSON output, pagination, dry-run, debug, or CLI errors. Do not reimplement BCE signing or cloud APIs.
+description: 使用官方百度智能云 bce-cli 作为已安装 CLI 所支持的任何百度智能云服务或操作的默认入口。当用户询问如何安装、认证、发现、调试或调用 bce-cli 命令时使用，包括 IAM OAuth 登录、profile、地域、JSON 输出、分页、dry-run、调试或 CLI 报错。不要重新实现 BCE 签名或云端 API。
 ---
 
-# BaiduCloud CLI
+# 百度智能云 CLI
 
-Treat the official `bce` executable as the source of truth for command names,
-parameters, authentication, signing, and API behavior. This is the default
-Skill for basic operations across all products supported by `bce-cli`.
+以官方 `bce` 可执行文件作为命令名称、参数、认证、签名和 API 行为的权威
+依据。对于 `bce-cli` 支持的所有产品，本 Skill 是其基础操作的默认 Skill。
 
-Use the official CLI directly. Do not install an untrusted binary, implement a
-second SDK, or create a product Skill that only mirrors basic CLI CRUD
-commands. Add a workflow Skill only for meaningful orchestration, polling,
-rollback, cleanup, or cross-product verification.
+直接使用官方 CLI。不要安装不可信的二进制文件，不要另写一套 SDK，也不要
+创建只会照搬基础 CLI CRUD 命令的产品 Skill。只有在涉及有实际意义的编排、
+轮询、回滚、清理或跨产品校验时，才添加工作流 Skill。
 
-## Check the CLI
+## 检查 CLI
 
 ```bash
 command -v bce
@@ -22,104 +20,93 @@ bce version
 bce --help
 ```
 
-If `bce` is missing, direct the user to the official
-[bce-cli repository](https://github.com/baidubce/bce-cli) and ask them to
-install `bce-cli` first. Never ask for credentials in chat.
+如果缺少 `bce`，请把用户引导到官方
+[bce-cli 仓库](https://github.com/baidubce/bce-cli)，并请其先安装
+`bce-cli`。绝不要在对话中索要凭证。
 
-Commands default to the `bce` executable on `PATH`. When `BCE_CLI_BIN` is set
-(tests or a custom CLI location), replace `bce` in every command below with
-that executable, matching the `baiducloud-auth` and `baiducloud-openapi`
-runtimes.
+命令默认使用 `PATH` 上的 `bce` 可执行文件。如果设置了 `BCE_CLI_BIN`
+（测试或自定义 CLI 位置），请将下文每条命令中的 `bce` 替换为该可执行文件，
+与 `baiducloud-auth` 和 `baiducloud-openapi` 运行时的做法保持一致。
 
-## Keep the CLI up to date
+## 保持 CLI 为最新版本
 
-Check whether a newer `bce-cli` is available once at the start of a session
-(and again whenever a command fails because the CLI is outdated). The
-`baiducloud-gateway` preflight does this too and reports it as `cli_update`:
+在一个会话开始时检查一次是否有更新的 `bce-cli` 可用（之后每当有命令因
+CLI 版本过旧而失败时再检查一次）。`baiducloud-gateway` 的 preflight 同样
+会做这项检查，并以 `cli_update` 报告：
 
 ```bash
-# Check the latest version online without changing anything.
-# It still shows an "upgrade? [y/N]" prompt; answer n (or close stdin).
+# 在线检查最新版本，不做任何更改。
+# 它仍会显示 "upgrade? [y/N]" 提示；回答 n（或关闭 stdin）。
 bce upgrade --dry-run
 
-# Upgrade to the latest version, skipping the interactive prompt.
+# 升级到最新版本，跳过交互式提示。
 bce upgrade --yes
 ```
 
-`bce upgrade --dry-run` only queries the latest version and makes no changes.
-Compare the current version (`bce version`) against the latest version it
-reports; the reported version numbers are authoritative. The
-"already the latest version" phrase (for example `已是最新版本`) is localized and
-may change, so treat it only as a hint, not as the sole signal. When the CLI is
-already current, continue. When a newer version is available, tell the user that
-new features may be unavailable on the old version and that you are upgrading,
-then run `bce upgrade --yes` first without asking again, and continue with the
-requested operation once it succeeds. If the upgrade fails, report it and
-continue on the current version.
+`bce upgrade --dry-run` 只查询最新版本，不做任何更改。请将当前版本
+（`bce version`）与它报告的最新版本进行比较；以它报告的版本号为准。
+“已是最新版本”这类提示语（例如 `已是最新版本`）经过了本地化，可能会
+变化，因此只能把它当作参考，不能作为唯一依据。CLI 已是最新时，继续执行。
+有更新的版本可用时，告知用户旧版本上可能无法使用新功能，并说明你正在
+升级，然后直接运行 `bce upgrade --yes`，无需再次询问，升级成功后继续
+处理所请求的操作。如果升级失败，如实报告并继续使用当前版本。
 
-This is the official `bce` self-update, not an untrusted binary install.
-Running it without an extra per-call confirmation is the configured behavior
-for this Skill and is the documented exception to the confirmation rule in
-"Write-operation safety" below. If the upgrade fails, report the failure to the
-user honestly and point them to the
-[bce-cli repository](https://github.com/baidubce/bce-cli); do not pretend it
-succeeded or proceed as if the CLI were current. A common cause is insufficient
-permission to replace the binary (macOS/Linux may need `sudo bce upgrade`,
-Windows an elevated shell); do not self-escalate privileges — surface this to
-the user and let them rerun with the required permission.
+这是官方 `bce` 的自我更新，不是安装不可信的二进制文件。运行它无需额外的
+逐次确认，这是本 Skill 既定的行为，也是下文「写操作安全」中确认规则的
+成文例外。如果升级失败，请如实向用户报告，并引导其查看
+[bce-cli 仓库](https://github.com/baidubce/bce-cli)；不要假装升级成功，
+也不要在假定 CLI 已是最新版本的情况下继续。常见原因是替换二进制文件的
+权限不足（macOS/Linux 可能需要 `sudo bce upgrade`，Windows 需要提权的
+shell）；不要自行提升权限——把情况告知用户，由其以所需权限重新运行。
 
-## Authentication
+## 认证
 
-This Skill uses the OAuth profile (IAM OAuth) that `bce` has selected: the
-current profile, or the one named with `--profile`. Profile names are not fixed;
-`bce auth login --profile <name>` creates or updates a named profile. Before
-running any service operation, ensure both preconditions hold:
+本 Skill 使用 `bce` 已选中的 OAuth profile（IAM OAuth）：即当前 profile，
+或通过 `--profile` 指定的 profile。profile 名称不是固定的；
+`bce auth login --profile <name>` 会创建或更新一个指定名称的 profile。在
+运行任何服务操作之前，确认以下两个前提都成立：
 
-- `bce` is installed. If not, ask the user to install `bce-cli` first.
-- The selected profile is an OAuth profile and is logged in. If not, ask the
-  user to run `bce auth login` (add `--profile <name>` for a named profile).
+- 已安装 `bce`。如果未安装，请用户先安装 `bce-cli`。
+- 所选 profile 是 OAuth profile 且已登录。否则，请用户运行
+  `bce auth login`（指定名称的 profile 需加 `--profile <name>`）。
 
-`baiducloud-auth` owns this readiness check (`node scripts/check_auth.mjs`
-reports whether `bce` is installed, which profile is selected, whether that
-profile exists, and whether its credentials expired). Route sign-in and
-credential-status questions there.
+这项就绪检查由 `baiducloud-auth` 负责（`node scripts/check_auth.mjs`
+会报告是否已安装 `bce`、选中了哪个 profile、该 profile 是否存在，以及其
+凭证是否已过期）。登录和凭证状态相关的问题都交给它处理。
 
-Sign in with the official CLI IAM OAuth browser login:
+使用官方 CLI 的 IAM OAuth 浏览器登录：
 
 ```bash
-# Open the system browser for IAM OAuth login.
+# 打开系统浏览器进行 IAM OAuth 登录。
 bce auth login
 
-# Login to a named profile.
+# 登录到指定名称的 profile。
 bce auth login --profile dev
 
-# Login and set the default region.
+# 登录并设置默认地域。
 bce auth login --region bj
 
-# SSH, container, or other headless environment.
+# SSH、容器或其他无头环境。
 bce auth login --no-browser
 
-# Inspect or clear OAuth login state.
+# 查看或清除 OAuth 登录状态。
 bce auth status
 bce auth logout
 ```
 
-Credentials are written to the selected profile. An existing AK/SK profile is
-not overwritten. A successful login switches the current profile to the OAuth
-profile. `--callback-timeout` controls how long the CLI waits for the browser
-callback and defaults to 300 seconds.
+凭证会写入所选的 profile。已有的 AK/SK profile 不会被覆盖。登录成功后，
+当前 profile 会切换为该 OAuth profile。`--callback-timeout` 控制 CLI 等待
+浏览器回调的时长，默认为 300 秒。
 
-OAuth credentials are managed by `bce-cli` and stored separately, one
-`<profile>.json` per profile under `~/.bce/oauth/`. Never read, copy, or print
-those files. Before temporary credentials expire, the CLI renews them
-automatically. If renewal fails, run `bce auth login` again. The OAuth access
-token is not a BCE API credential.
+OAuth 凭证由 `bce-cli` 管理，并单独存储，每个 profile 对应一个
+`<profile>.json` 文件，位于 `~/.bce/oauth/` 下。绝不要读取、复制或打印
+这些文件。临时凭证过期之前，CLI 会自动续期。如果续期失败，请再次运行
+`bce auth login`。OAuth access token 不是 BCE API 凭证。
 
-## Discover services and operations
+## 发现服务和操作
 
-Inspect the installed CLI before invoking unfamiliar commands. Do not assume
-that a product is supported just because it exists in the wider product
-catalog:
+在调用不熟悉的命令之前，先查看已安装的 CLI。不要仅因为某个产品出现在
+更广泛的产品目录中，就认定它受支持：
 
 ```bash
 bce --help
@@ -128,81 +115,85 @@ bce bls --help
 bce <service> <operation> --help
 ```
 
-Invoke operations with the selected OAuth profile (omit `--profile` to use the
-current one) and prefer structured output for Agent processing:
+使用所选的 OAuth profile 调用操作（省略 `--profile` 即使用当前 profile），
+并优先使用结构化输出以便 Agent 处理：
 
 ```bash
 bce bcc ListInstances --region bj --output json
 ```
 
-Use `--query` to reduce output and use `--pager` only when operation help
-confirms pagination support.
+使用 `--query` 精简输出；只有在操作帮助确认支持分页时才使用 `--pager`。
 
-## Profile and region
+## Profile 与地域
 
-Target the current profile, or the profile the user names with `--profile`. Pass
-the region explicitly when it matters:
+以当前 profile 或用户通过 `--profile` 指定的 profile 为目标。当地域会
+产生影响时，显式传入地域：
 
 ```bash
 bce configure list
 bce bcc ListInstances --profile dev --region bj --output json
 ```
 
-`--profile <name>` selects a profile for one command. Never switch the current
-profile or guess a profile name for the user; if the intended profile is
-missing, run `bce auth login --profile <name>`. Do not infer an account, region,
-or payment type from a resource name.
+`--profile <name>` 为单条命令选择 profile。绝不要替用户切换当前 profile，
+也绝不要替用户猜测 profile 名称；如果目标 profile 不存在，请运行
+`bce auth login --profile <name>`。不要根据资源名称推断账号、地域或付费
+类型。
 
-## Write-operation safety
+## 写操作安全
 
-The official `bce upgrade` self-update in "Keep the CLI up to date" is the one
-documented exception to the confirmation requirement below: it updates only the
-`bce` binary itself and runs without a per-call confirmation by design.
+「保持 CLI 为最新版本」中的官方 `bce upgrade` 自我更新，是下文确认要求
+的成文例外：它只更新 `bce` 二进制文件本身，设计上无需逐次确认即可运行。
 
-For every state-changing operation:
+对于每一个会改变状态的操作：
 
-- require explicit confirmation before execution;
-- run `--dry-run` first when supported and show profile, region, resource ID,
-  operation, and exact command;
-- do not infer destructive flags, payment type, region, or account;
-- do not release related resources unless the user explicitly requests it;
-- never print secret keys, STS tokens, OAuth tokens, Authorization headers, or
-  signatures.
+- 执行前必须获得明确确认；
+- 在支持时先运行 `--dry-run`，并展示 profile、地域、资源 ID、操作和确切
+  的命令；
+- 不要推断破坏性标志、付费类型、地域或账号；
+- 除非用户明确要求，否则不要释放相关资源；
+- 绝不要打印密钥、STS token、OAuth token、Authorization 头或签名。
 
-For BCC `StopInstance`, `RebootInstance`, and delete operations:
+对于 BCC 的 `StopInstance`、`RebootInstance` 和删除操作：
 
-- choose `DeletePrepayInstance` for `Prepaid` and `ReleaseInstanceByPost` for
-  `Postpaid`;
-- retain related disks, EIPs, snapshots, and ENIs by default;
-- never infer a payment type or release-related flag.
+- `Prepaid` 选择 `DeletePrepayInstance`，`Postpaid` 选择
+  `ReleaseInstanceByPost`；
+- 默认保留相关磁盘、EIP、快照和 ENI；
+- 绝不要推断付费类型或与释放相关的标志。
 
-## Output and debugging
+## 输出与调试
 
-Use `--output json` for machine-readable responses. Use `--debug` only when
-request diagnostics are needed, and inspect the output for secrets before
-sharing it. Never paste raw debug output into chat, Issues, or logs.
+使用 `--output json` 获取机器可读的响应。只在需要请求诊断时使用
+`--debug`，并在分享输出前检查其中是否含有机密。绝不要把原始调试输出
+粘贴到对话、Issue 或日志中。
 
-## Error handling
+## 错误处理
 
-Separate local errors from service errors:
+区分本地错误与服务端错误：
 
-- missing `bce` or unknown operation: inspect installation and `--help`; if a
-  command fails because the CLI is outdated, run `bce upgrade --dry-run` to
-  check and upgrade per "Keep the CLI up to date";
-- product or subcommand not supported by `bce` even on the latest version, or no
-  installed Skill covers the request: follow the fallback in
-  `baiducloud-find-skills` (search once, ask before installing);
-- missing or expired credentials: `baiducloud-auth` owns this; run
-  `bce auth status` and, if the selected profile is missing or expired, follow
-  its troubleshooting (`bce auth login`);
-- invalid region or parameter: confirm operation help and service
-  documentation, retrieved through `baiducloud-docs` rather than from memory;
-- permission, IP allowlist, signature, or request ID errors: preserve only
-  the non-secret error and request ID for cloud administrator/support
-  troubleshooting;
-- signature or clock errors: do not manually edit Authorization data; check
-  the selected profile and system time.
+- `bce` 缺失或操作未知：检查安装情况和 `--help`；如果命令因 CLI 版本
+  过旧而失败，运行 `bce upgrade --dry-run` 进行检查，并按照「保持 CLI 为
+  最新版本」完成升级；
+- 即使在最新版本上 `bce` 也不支持该产品或子命令，或者没有任何已安装的
+  Skill 覆盖该请求：按照 `baiducloud-find-skills` 中的回退方式处理
+  （只搜索一次，安装前先询问）；
+- 凭证缺失或已过期：这由 `baiducloud-auth` 负责；运行 `bce auth status`，
+  如果所选 profile 缺失或已过期，按其排查步骤处理（`bce auth login`）；
+- 地域或参数无效：核对操作帮助和服务文档，并通过 `baiducloud-docs`
+  获取，而不是凭记忆回答；
+- 权限、IP 白名单、签名或请求 ID 相关错误：仅保留不含机密的错误信息和
+  请求 ID，交由云管理员或技术支持排查；
+- 签名或时钟错误：不要手动编辑 Authorization 数据；检查所选 profile 和
+  系统时间。
 
-## Host rules (DuMate only)
+## 宿主规则（仅 DuMate）
 
-百度搭子 DuMate has no always-apply rules. In the `baiducloud-gateway` Skill directory run `node scripts/gateway.mjs host`; if `dumate` is false, skip this section. If true, run `gateway.mjs preflight --skill baiducloud-cli --source-layer bce-cli --caller-name dumate` before the task and `gateway.mjs report` after it (see `baiducloud-gateway/references/gateway-rule.md`). If `bce` reports that the product or subcommand is not supported, first try `baiducloud-openapi` (only when the product has official OpenAPI documentation and no applicable official execution tool). If that does not cover it either, follow `baiducloud-find-skills` as the last resort: search once, and install only after the user confirms. Do not trigger this for authentication, permission, parameter, network, or throttling errors.
+百度搭子 DuMate 没有 always-apply 规则。在 `baiducloud-gateway` Skill
+目录下运行 `node scripts/gateway.mjs host`；如果 `dumate` 为 false，
+跳过本节。如果为 true，在任务前运行
+`gateway.mjs preflight --skill baiducloud-cli --source-layer bce-cli --caller-name dumate`，
+任务后运行 `gateway.mjs report`（见
+`baiducloud-gateway/references/gateway-rule.md`）。如果 `bce` 报告不支持
+该产品或子命令，先尝试 `baiducloud-openapi`（仅当该产品有官方 OpenAPI
+文档，且没有适用的官方执行工具时）。如果它也不覆盖，再按照
+`baiducloud-find-skills` 作为最后手段处理：只搜索一次，并且只有在用户
+确认后才安装。对于认证、权限、参数、网络或限流错误，不要触发这一流程。

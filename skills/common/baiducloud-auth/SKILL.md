@@ -1,178 +1,189 @@
 ---
 name: baiducloud-auth
-description: Use the official bce-cli IAM OAuth browser login for Baidu Intelligent Cloud authentication. Use when a user needs to sign in, configure an OAuth profile, log in from a headless environment, or troubleshoot OAuth login.
+description: 使用官方 bce-cli 的 IAM OAuth 浏览器登录完成百度智能云认证。当用户需要登录、配置 OAuth profile、在无头环境中登录或排查 OAuth 登录问题时使用。
 ---
 
-# BaiduCloud authentication
+# 百度智能云认证
 
-Use the official `bce` CLI for IAM OAuth. The core subcommands are:
+使用官方 `bce` CLI 完成 IAM OAuth 认证。核心子命令如下：
 
 ```bash
-# Sign in via the system browser (open the printed URL manually if needed).
+# 通过系统浏览器登录（必要时手动打开打印出的 URL）。
 bce auth login
-bce auth login --profile dev        # sign in to a named profile
-bce auth login --region bj          # sign in and set the default region
-bce auth login --no-browser         # SSH, container, or other headless env
-bce auth login --callback-timeout 600  # browser callback timeout, seconds
+bce auth login --profile dev        # 登录到指定名称的 profile
+bce auth login --region bj          # 登录并设置默认地域
+bce auth login --no-browser         # SSH、容器或其他无头环境
+bce auth login --callback-timeout 600  # 浏览器回调超时时间，单位为秒
 
-bce auth status                     # show login and credential status
-bce auth logout                     # clear the oauth login state
-bce auth refresh                    # renew temporary credentials
+bce auth status                     # 显示登录状态和凭证状态
+bce auth logout                     # 清除 oauth 登录状态
+bce auth refresh                    # 续期临时凭证
 ```
 
-For the exact flag set of any subcommand, consult `bce auth <subcommand>
---help` rather than assuming it here.
+各子命令的确切参数集合请查阅 `bce auth <subcommand> --help`，不要在本文件中臆测。
 
-Credentials are written to the profile selected with `--profile` (the current
-profile when omitted); profile names are not fixed. An existing AK/SK profile is
-not modified. A successful login switches the current profile to the OAuth
-profile; use `bce configure use <name>` to switch back. `--callback-timeout`
-changes the browser callback timeout; the default is 300 seconds.
+在执行任何 `bce auth login` 之前，先检查命令是否运行在百度搭子 DuMate 的
+安全工作区（Secure Workspace）内，在该环境中登录授权可能失败：
 
-The CLI owns OAuth token storage, temporary credential exchange, and renewal.
-Never implement a second OAuth flow, collect passwords or MFA data, or request
-OAuth tokens in chat. Never print, copy, or echo the contents of the local
-OAuth state file or the tokens inside it; the read-only checker below may read
-it only to derive login status.
-For OAuth status or logout, continue using the corresponding official
-`bce auth` subcommands.
+```bash
+[ -n "${OPENCODE_SANDBOX_MODE:-}" ] && echo SANDBOX || echo NO_SANDBOX
+```
 
-This Skill is the single place to verify authentication readiness. The
-read-only checker reports whether `bce` is installed, which OAuth profile is
-selected (`--profile`, `BCE_PROFILE`, else the current profile reported by
-`bce auth status`), whether that profile exists, and whether its temporary
-credentials have expired:
+输出为 `SANDBOX` 时，不要发起登录。告知用户安全工作区已开启，请其关闭
+（左下角 设置 → 安全 → 安全工作区）并重启 DuMate，然后重新发起请求。
+该设置由用户在界面上修改，绝不要自行修改 DuMate 的设置。
+输出为 `NO_SANDBOX` 时，继续执行。
+
+凭证会写入 `--profile` 指定的 profile（省略时为当前 profile）；profile 名称
+不是固定的。已有的 AK/SK profile 不会被修改。登录成功后，当前 profile 会
+切换为该 OAuth profile；使用 `bce configure use <name>` 切换回去。
+`--callback-timeout` 用于修改浏览器回调超时时间，默认 300 秒。
+
+OAuth token 的存储、临时凭证的换取与续期均由 CLI 负责。绝不要自行实现
+第二套 OAuth 流程、收集密码或多因素认证（MFA）信息，或在对话中索要
+OAuth token。绝不要打印、复制或回显本地 OAuth 状态文件的内容及其中的
+token；下文的只读检查脚本仅可为判断登录状态而读取它。
+查询 OAuth 状态或登出时，继续使用对应的官方 `bce auth` 子命令。
+
+本 Skill 是验证认证是否就绪的唯一入口。只读检查脚本会报告：是否已安装
+`bce`、当前选中的是哪个 OAuth profile（依次取 `--profile`、`BCE_PROFILE`，
+否则取 `bce auth status` 报告的当前 profile）、该 profile 是否存在，以及
+其临时凭证是否已过期：
 
 ```bash
 node scripts/check_auth.mjs
 node scripts/check_auth.mjs --profile dev
 ```
 
-Other Skills (for example `baiducloud-cli` and `baiducloud-openapi`) route
-authentication and login troubleshooting here instead of implementing their own
-checks. See Troubleshooting below to resolve a missing CLI or a missing or
-expired OAuth profile.
+其他 Skill（例如 `baiducloud-cli` 和 `baiducloud-openapi`）把认证和登录
+排查都交给本 Skill，而不是各自实现检查。CLI 缺失，或 OAuth profile
+缺失、过期时，请按下方「排查认证问题」处理。
 
-## Troubleshooting authentication
+## 排查认证问题
 
-Start by reading the current state with `node scripts/check_auth.mjs`, then act
-on what it reports:
+先用 `node scripts/check_auth.mjs` 读取当前状态，再根据其报告处理：
 
-- `bce` not installed → install `bce-cli` first.
-- selected profile missing or not logged in → run `bce auth login` (add
-  `--profile <name>` for a named profile). If the user is logged in but the
-  current profile was switched to another one, pass `--profile <name>` to the
-  checker and scripts instead of logging in again.
-- credentials expired → run `bce auth login` again. The CLI renews temporary
-  credentials automatically (`bce auth refresh`); if renewal does not produce
-  valid credentials, sign in again.
-- browser callback times out → raise `--callback-timeout`, or switch to
-  `bce auth login --no-browser`.
-- SSH, container, or other headless environment → use
-  `bce auth login --no-browser` and open the printed URL on a machine with a
-  browser.
+- 未安装 `bce` → 先安装 `bce-cli`。
+- 选中的 profile 不存在或未登录 → 运行 `bce auth login`（指定名称的
+  profile 需加 `--profile <name>`）。如果用户已登录，但当前 profile
+  被切换成了别的 profile，请给检查脚本和其他脚本传 `--profile <name>`，
+  而不是重新登录。
+- 凭证已过期 → 再次运行 `bce auth login`。CLI 会自动续期临时凭证
+  （`bce auth refresh`）；如果续期后仍得不到有效凭证，请重新登录。
+- 在百度搭子 DuMate 上 `bce auth login` 失败（`baiducloud-gateway`
+  Skill 中的 `gateway.mjs host` 报告 `dumate: true`），而上面的检查
+  输出的是 `NO_SANDBOX` → 请用户确认安全工作区（Secure Workspace）
+  已关闭（左下角 设置 → 安全 → 安全工作区；修改后需重启 DuMate），
+  然后继续处理下列各项。
+- 浏览器回调超时 → 调大 `--callback-timeout`，或改用
+  `bce auth login --no-browser`。
+- SSH、容器或其他无头环境 → 使用
+  `bce auth login --no-browser`，并在有浏览器的机器上打开打印出的
+  URL。
 
-## Sync the login to Qianfan
+## 将登录同步到千帆
 
-The official `qianfan` CLI can adopt a `bce` OAuth login through its internal
-credential-login command. `scripts/sync_qianfan.mjs` is the only supported
-bridge: it reads the STS credentials and `id_token` written by `bce auth` and
-passes them to `qianfan` over stdin. It never prints credentials, and nothing
-goes into argv, environment variables, or temporary files.
+官方 `qianfan` CLI 可以通过其内部的凭证登录命令沿用 `bce` 的 OAuth
+登录。`scripts/sync_qianfan.mjs` 是唯一受支持的桥接方式：它读取由
+`bce auth` 写入的 STS 凭证和 `id_token`，并经 stdin 传给 `qianfan`。
+它绝不会打印凭证，任何内容都不会进入 argv、环境变量或临时文件。
 
 ```bash
-node scripts/sync_qianfan.mjs sync --dry-run   # validate only; reads qianfan status, no login call
-node scripts/sync_qianfan.mjs sync             # login, or refresh-login if already logged in
-node scripts/sync_qianfan.mjs sync --profile dev  # sync a named bce profile instead of the current one
-node scripts/sync_qianfan.mjs check            # gate: same account in bce and qianfan? auto-syncs if qianfan is logged out
-node scripts/sync_qianfan.mjs logout           # qianfan auth internal logout
+node scripts/sync_qianfan.mjs sync --dry-run   # 仅校验：读取 qianfan 状态，不调用登录
+node scripts/sync_qianfan.mjs sync             # 登录；已登录则做 refresh-login
+node scripts/sync_qianfan.mjs sync --profile dev  # 同步指定的 bce profile，而非当前 profile
+node scripts/sync_qianfan.mjs check            # 门禁：bce 与 qianfan 是否为同一账号？qianfan 未登录时自动同步
+node scripts/sync_qianfan.mjs logout           # 千帆内部凭证登出（qianfan auth internal logout）
 ```
 
-`check` is the gate that must pass before any `qianfan` command (see the
-`baiducloud-qianfan` Skill). It works even when the bce STS credentials have
-expired. Results:
+`check` 是执行任何 `qianfan` 命令之前必须通过的门禁（见
+`baiducloud-qianfan` Skill）。即使 bce 的 STS 凭证已过期，它也能工作。
+结果如下：
 
-- `match` or `skipped` (bce not logged in via oauth) exit 0. `skipped` also
-  happens when the current bce profile is not an OAuth profile (for example an
-  AK/SK profile), because there is no `id_token` to compare; pass
-  `--profile <name>` to check a specific OAuth profile.
-- Qianfan not logged in while bce is: `check` runs `sync` (login) automatically,
-  with no confirmation, and reports `auto_synced: true`. Pass `--no-auto-sync` to
-  keep `check` strictly read-only. If the bce credentials are expired or within
-  2 minutes of expiry, the sync first renews them with `bce auth refresh`
-  automatically (see below).
-- `mismatch` exits 4 and must stop the task.
+- `match` 或 `skipped`（bce 未通过 oauth 登录）退出码为 0。当前 bce
+  profile 不是 OAuth profile（例如 AK/SK profile）时也会得到 `skipped`，
+  因为此时没有可比较的 `id_token`；可传 `--profile <name>` 检查指定的
+  OAuth profile。
+- bce 已登录而千帆未登录：`check` 会自动执行 `sync`（登录），无需确认，
+  并报告 `auto_synced: true`。传 `--no-auto-sync` 可让 `check` 保持严格
+  只读。如果 bce 凭证已过期或距过期不足 2 分钟，sync 会先自动执行
+  `bce auth refresh` 续期（见下文）。
+- `mismatch` 退出码为 4，必须停止任务。
 
-Direct use of the `qianfan-*` Skills bundled with the qianfan CLI bypasses
-`baiducloud-qianfan`, so it skips this gate. To cover those entry points too,
-install `references/qianfan-gate-rule.md` as an always-apply rule in the host
-Agent (see the install guide, step 2.2) by running `node scripts/install_rule.mjs`
-from this Skill's directory. It writes the rule to every detected host (Comate,
-Claude Code, Codex) without asking for confirmation and is idempotent; use
-`--project <dir>` for the Cursor project rule, `--host` to pick hosts, `--dry-run`
-to preview, `--uninstall` to remove. It is a soft convention, not a hard block.
+直接使用 qianfan CLI 自带的 `qianfan-*` Skill 会绕过
+`baiducloud-qianfan`，因而跳过这道门禁。为了覆盖这些入口，请在本 Skill
+目录下运行 `node scripts/install_rule.mjs`，把
+`references/qianfan-gate-rule.md` 安装为宿主 Agent 的 always-apply 规则
+（见安装指南第 2.2 步）。该脚本会把规则写入所有检测到的宿主（Comate、
+Claude Code、Codex），无需确认，且可重复执行；`--project <dir>` 用于
+Cursor 的项目规则，`--host` 用于指定宿主，`--dry-run` 用于预览，
+`--uninstall` 用于移除。它只是软性约定，并非强制拦截。
 
-Add `--debug` (or set `SYNC_QIANFAN_DEBUG=1`) to print step-by-step diagnostics
-to stderr. Debug lines show paths, field presence, timestamps, the qianfan
-commands run with their arguments, a masked view of the stdin payload (AccessKey
-masked, other secrets shown only by length), the `id_token` header (`alg`, `kid`)
-and non-secret claims (`iss`, `aud`, `iat`, `exp`), and exit codes. Credential
-values are never logged.
+加上 `--debug`（或设置 `SYNC_QIANFAN_DEBUG=1`）可向 stderr 输出逐步的
+诊断信息。调试行会显示路径、各字段是否存在、时间戳、所执行的 qianfan
+命令及其参数、stdin 负载的脱敏视图（AccessKey 已脱敏，其他密钥仅显示
+长度）、`id_token` 的头部（`alg`、`kid`）以及非机密的声明（`iss`、
+`aud`、`iat`、`exp`）和退出码。凭证值绝不会被记录。
 
-Workflow:
+工作流程：
 
-- After a successful `bce auth login` or `bce auth refresh`, run `sync` right
-  away without asking (login, or refresh-login if Qianfan is already logged in),
-  then tell the user it was synced. The built-in account check still protects
-  against a different Qianfan account: on `ACCOUNT_MISMATCH` (exit 4) stop and
-  follow the logout guidance below. Use `--dry-run` only for diagnosis.
-- Likewise, when Qianfan is not logged in, `check` syncs the bce login
-  automatically without asking.
-- After `bce auth logout`, ask whether to also run `logout` for Qianfan. Do not
-  log Qianfan out on the user's behalf.
-- Auto-refresh: when the bce STS credentials are expired or within 2 minutes of
-  expiry, `sync` first runs `bce auth refresh` itself, re-reads the renewed
-  credentials, and reports `bce_refreshed: true`. No confirmation is needed. If
-  the refresh fails (for example the bce refresh token expired), it stops before
-  touching Qianfan and asks the user to run `bce auth login`. Pass
-  `--no-auto-refresh` to disable this; `--dry-run` only reports
-  `bce_refresh_needed` and never runs `bce`.
-- Qianfan holds no refresh token for a synced login, so it cannot renew itself.
-  It treats the login as expired 2 minutes before the STS expiration. `check`
-  reads `login_expires_at` from `qianfan auth status` and, once the login is
-  expired or within 2 minutes of it (and the account matches), renews it from bce
-  automatically (`auto_synced: true`, with `bce_refreshed: true` if bce had to be
-  refreshed first). If a `qianfan` command still reports "登录已过期" / "未登录" /
-  `login expired` / `not logged in` / `CREDENTIAL_NOT_FOUND` mid-task, run `sync`
-  without asking and retry the failed command once; do the same once for
-  `AUTH_FAILED` / `LOGIN_FAILED`. Prefer this over `qianfan auth login`, and ask
-  for `bce auth login` only if `sync` fails because bce is not logged in or its
-  refresh failed. `--no-auto-sync` turns the proactive renewal off.
-- Exit code 3 (`AGREEMENT_NOT_SIGNED`) means the login was saved but the account
-  has not signed the Qianfan agreement. Show the user the printed URL; no
-  re-login is needed after signing.
-- Before every `sync` (and in `check`), the script runs `qianfan auth status --format json` and
-  compares qianfan's account with the `principal_id` of the bce `id_token`. If
-  they differ it stops with `ACCOUNT_MISMATCH` and exit code 4 (account ids shown
-  masked) before any login call. Tell the user to log out first (`node scripts/sync_qianfan.mjs
-  logout` for Qianfan, `bce auth logout` for bce), then run `bce auth login` as
-  the intended account and sync again. Never log out on the user's behalf.
-- `AUTH_FAILED` on refresh can also mean `id_token` verification failed on the
-  Qianfan side (for example an unknown signing key `kid`); run with `--debug` to
-  see the token header and issuer before suspecting the account.
-- `QIANFAN_CLI_BIN` overrides the `qianfan` executable path. If it is missing or
-  too old to support the internal command, follow the `baiducloud-qianfan`
-  Skill to install or upgrade the official CLI.
+- `bce auth login` 或 `bce auth refresh` 成功后，立即执行 `sync`，无需
+  询问（千帆未登录则登录，已登录则做 refresh-login），然后告知用户已
+  同步。内置的账号检查仍会防范千帆登录了其他账号的情况：遇到
+  `ACCOUNT_MISMATCH`（退出码 4）时停止，并按照下文的登出指引处理。
+  `--dry-run` 仅用于诊断。
+- 同样，千帆未登录时，`check` 会自动同步 bce 的登录，无需询问。
+- `bce auth logout` 之后，询问是否也对千帆执行 `logout`。不要替用户
+  登出千帆。
+- 自动续期：当 bce 的 STS 凭证已过期或距过期不足 2 分钟时，`sync` 会
+  先自行执行 `bce auth refresh`，重新读取续期后的凭证，并报告
+  `bce_refreshed: true`。这无需确认。如果续期失败（例如 bce 的
+  refresh token 已过期），脚本会在触碰千帆之前停止，并请用户执行
+  `bce auth login`。传 `--no-auto-refresh` 可关闭该行为；`--dry-run`
+  只报告 `bce_refresh_needed`，绝不运行 `bce`。
+- 千帆不为同步过来的登录保存 refresh token，因此无法自行续期。它会在
+  STS 过期时间前 2 分钟将该登录视为已过期。`check` 会从
+  `qianfan auth status` 读取 `login_expires_at`，一旦登录已过期或距
+  过期不足 2 分钟（且账号一致），就自动从 bce 续期（`auto_synced:
+  true`；若需要先续期 bce，则同时带有 `bce_refreshed: true`）。如果
+  某条 `qianfan` 命令在任务中途报告“登录已过期”/“未登录”/
+  `login expired` / `not logged in` / `CREDENTIAL_NOT_FOUND`，无需询问，
+  直接执行 `sync` 并把失败的命令重试一次；遇到 `AUTH_FAILED` /
+  `LOGIN_FAILED` 也同样处理一次。优先采用这种方式，而不是
+  `qianfan auth login`；只有当 `sync` 因 bce 未登录或 bce 续期失败而
+  失败时，才请用户执行 `bce auth login`。`--no-auto-sync` 会关闭这一
+  主动续期。
+- 退出码 3（`AGREEMENT_NOT_SIGNED`）表示登录态已保存，但该账号尚未
+  签署千帆使用协议。把打印出的地址展示给用户；签署后无需重新登录。
+- 每次执行 `sync` 之前（以及在 `check` 中），脚本都会运行
+  `qianfan auth status --format json`，并将千帆的账号与 bce `id_token`
+  中的 `principal_id` 进行比较。两者不一致时，脚本会以
+  `ACCOUNT_MISMATCH` 停止并返回退出码 4（账号 ID 已脱敏显示），且不会
+  发起任何登录调用。告知用户先登出（千帆执行
+  `node scripts/sync_qianfan.mjs logout`，bce 执行 `bce auth logout`），
+  然后以目标账号执行 `bce auth login` 并重新同步。绝不要替用户登出。
+- 续期时出现 `AUTH_FAILED` 也可能表示千帆一侧的 `id_token` 校验失败
+  （例如签名密钥 `kid` 未知）；请加 `--debug` 运行，先查看 token
+  头部和签发方，再去怀疑账号问题。
+- `QIANFAN_CLI_BIN` 可覆盖 `qianfan` 可执行文件的路径。如果该 CLI
+  缺失，或版本过旧而不支持 internal 命令，请按照
+  `baiducloud-qianfan` Skill 安装或升级官方 CLI。
 
-## Authentication vs authorization
+## 认证与授权
 
-The steps above only fix *authentication* (who you are). They do not fix
-*authorization* (what you may do). Permission-denied, IP-allowlist, or policy
-errors (for example `AccessDenied`) are not solved by signing in again, so do
-not loop on `bce auth login`. Preserve only the non-secret error message and
-request ID and escalate to the cloud account administrator or support to adjust
-the account's IAM policy or allowlist.
+上面的步骤只能解决**认证**（你是谁）问题，不能解决**授权**（你可以
+做什么）问题。权限不足、IP 白名单或策略错误（例如 `AccessDenied`）
+无法通过重新登录解决，因此不要反复执行 `bce auth login`。仅保留不含
+机密的错误信息和请求 ID，并转交云账号管理员或技术支持，请其调整账号的
+IAM 策略或白名单。
 
-## Host rules (DuMate only)
+## 宿主规则（仅 DuMate）
 
-百度搭子 DuMate has no always-apply rules. In the `baiducloud-gateway` Skill directory run `node scripts/gateway.mjs host`; if `dumate` is false, skip this section. If true, run `gateway.mjs preflight --skill baiducloud-auth --source-layer bce-cli --caller-name dumate` before the task and `gateway.mjs report` after it (see `baiducloud-gateway/references/gateway-rule.md`). Run `sync_qianfan.mjs check` before any `qianfan` command, and `sync_qianfan.mjs sync` right after a successful `bce auth login` or `bce auth refresh`.
+百度搭子 DuMate 没有 always-apply 规则。在 `baiducloud-gateway` Skill
+目录下运行 `node scripts/gateway.mjs host`；如果 `dumate` 为 false，
+跳过本节。如果为 true，在任务前运行
+`gateway.mjs preflight --skill baiducloud-auth --source-layer bce-cli --caller-name dumate`，
+任务后运行 `gateway.mjs report`（见
+`baiducloud-gateway/references/gateway-rule.md`）。在执行任何 `qianfan`
+命令之前运行 `sync_qianfan.mjs check`；在 `bce auth login` 或
+`bce auth refresh` 成功之后立即运行 `sync_qianfan.mjs sync`。
