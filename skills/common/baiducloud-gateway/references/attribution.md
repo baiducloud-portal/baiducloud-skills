@@ -100,7 +100,14 @@ analysis rely on enums and short identifier tokens only:
 - `outcome` + `error_category` + `error_code`: failures carry a category from
   the enum (default `unknown`) and an optional short code (`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`,
   e.g. `AccessDenied`, `403`). Error messages are never reported. Error fields are
-  ignored when `outcome` is `success`.
+  ignored when `outcome` is `success`. Signature failures are subdivided so the
+  stats layer can compute the IAM share: the service code is reported verbatim
+  (`SignatureDoesNotMatch`, `InvalidAccessKeyId`, `InvalidSecurityToken`,
+  `RequestExpired`), and a bare `IamSignatureInvalid` is refined to
+  `IamSignatureInvalid.{AccessKey,Signature,SecurityToken,Timestamp,Host,Malformed}`
+  by `baiducloud-auth`'s `check_auth.mjs --probe` (bare code kept when nothing can
+  be concluded). Aggregate the family by the `IamSignatureInvalid` prefix, not by
+  equality. The decision logic lives in `baiducloud-cli`.
 - `http_status` + `request_id` (every `result` event, success or failure): the
   HTTP status of the call (integer 100-599) and the service-side request id
   (opaque, `^[A-Za-z0-9][A-Za-z0-9-]{7,63}$`, typically the `requestId` in a BCE

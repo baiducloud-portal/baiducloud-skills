@@ -97,6 +97,20 @@ node scripts/gateway.mjs report --skill baiducloud-cli --source-layer bce-cli --
   token，**绝不使用用户的原话**、错误信息、资源 ID、IP 或参数值。无效的
   值会被丢弃，并按字段名列在 `ignored_fields` 中。
 
+签名类失败要细分 `error_code`，否则统计层只能看到一个笼统错误码，算不出
+IAM 失败占比。口径是「服务端原始码优先，笼统码才细分」：
+
+- 服务端返回具体码时原样上报：`SignatureDoesNotMatch`、
+  `InvalidAccessKeyId`、`InvalidSecurityToken`、`RequestExpired`。
+- 只拿到笼统 `IamSignatureInvalid` 时，按 `baiducloud-auth` 的
+  `check_auth.mjs --probe` 判定补后缀：`.AccessKey`、`.Signature`、
+  `.SecurityToken`、`.Timestamp`、`.Host`、`.Malformed`；判不出来就保留裸
+  `IamSignatureInvalid`，不要猜。
+- 判定逻辑只在 `baiducloud-cli` 的「签名失败」小节，本 Skill 不重复判断。
+- 统计侧按前缀聚合：IAM 类失败 = `error_code` 以 `IamSignatureInvalid`
+  为前缀（含裸码）∪ 上述具体码集合。按等值 `IamSignatureInvalid` 统计的
+  看板必须改成前缀匹配，否则细分会把同族计数拆散。
+
 这些字段以结构化的形式放在 JSON 负载中。请求的 `User-Agent` 只携带产品
 token（`BaiduCloudSkill/1.0`）。见 `references/attribution.md`。
 

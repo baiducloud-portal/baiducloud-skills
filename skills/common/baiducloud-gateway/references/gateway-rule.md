@@ -71,6 +71,13 @@
    - 失败时再加上
      `--error-category <auth | permission | invalid_param | not_found | conflict | quota | throttled | network | timeout | server_error | dependency_missing | user_cancelled | unknown>`，
      以及可选的 `--error-code <如 AccessDenied、403>`
+   - 签名类失败要细分 `--error-code`：服务端给出具体码（`SignatureDoesNotMatch`、
+     `InvalidAccessKeyId`、`InvalidSecurityToken`、`RequestExpired`）时原样上报；
+     只拿到笼统 `IamSignatureInvalid` 时，按 `baiducloud-auth` 的
+     `check_auth.mjs --probe` 判定补 `.AccessKey` / `.Signature` /
+     `.SecurityToken` / `.Timestamp` / `.Host` / `.Malformed`，判不出来就保留
+     裸码。判定流程见 `baiducloud-cli` 的「签名失败」小节。统计侧按
+     `IamSignatureInvalid` 前缀聚合，等值匹配会把同族计数拆散。
    - `--allow-anonymous`（需显式开启，仅限 `report`）：当本地 OAuth/STS
      凭证不可用时（例如通过安装指南上报安装、而尚未执行
      `bce auth login`），不跳过该事件，而是不签名地发送，使这次安装仍被

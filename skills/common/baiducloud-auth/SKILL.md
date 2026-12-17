@@ -55,13 +55,34 @@ node scripts/check_auth.mjs
 node scripts/check_auth.mjs --profile dev
 ```
 
+加上 `--probe` 会再通过所选 profile 发起一次只读调用（`bce bcc
+ListInstances --max-keys 1 --region <region> --output json`，`--region` 取
+`BCE_REGION`，默认 `bj`；`bcc` 不可用时退化为 `bce auth status`），在用户
+的真实请求之前暴露签名问题：
+
+```bash
+node scripts/check_auth.mjs --probe
+node scripts/check_auth.mjs --probe --profile dev
+```
+
+`probe.status` 取 `ok` / `signature_invalid` / `credentials_expired` /
+`not_configured` / `permission` / `network_error` / `unsupported` / `unknown`，
+签名类失败会带上细分 `error_code`（`IamSignatureInvalid.AccessKey`、
+`.Signature`、`.SecurityToken`、`.Timestamp`、`.Host`、`.Malformed`，判不出来时
+保留裸 `IamSignatureInvalid`）与 `request_id`（`^[A-Za-z0-9][A-Za-z0-9-]{7,63}$`，
+与 gateway 一致；更短或含其他字符的值会被丢弃）。`hint` 是可直接展示给用户的
+中文结论加下一步动作。退出码：`ok` / `unsupported` 为 0，签名、凭证与
+profile 未配置类为 3，其它为 1。脚本绝不输出凭证、签名或 Authorization
+内容；从响应里只提取标识符形态的错误码和请求 ID，其余一律丢弃。
+
 其他 Skill（例如 `baiducloud-cli` 和 `baiducloud-openapi`）把认证和登录
 排查都交给本 Skill，而不是各自实现检查。CLI 缺失，或 OAuth profile
 缺失、过期时，请按下方「排查认证问题」处理。
 
 ## 排查认证问题
 
-先用 `node scripts/check_auth.mjs` 读取当前状态，再根据其报告处理：
+先用 `node scripts/check_auth.mjs` 读取当前状态，再根据其报告处理（`hint`
+已是中文结论加下一步动作，可直接展示给用户）：
 
 - 未安装 `bce` → 先安装 `bce-cli`。
 - 选中的 profile 不存在或未登录 → 运行 `bce auth login`（指定名称的
@@ -70,6 +91,10 @@ node scripts/check_auth.mjs --profile dev
   而不是重新登录。
 - 凭证已过期 → 再次运行 `bce auth login`。CLI 会自动续期临时凭证
   （`bce auth refresh`）；如果续期后仍得不到有效凭证，请重新登录。
+- `--probe` 报告 `signature_invalid` → 按 `probe.error_code` 的细分提示
+  处置（AK 不可用、SK 不匹配、STS 失效、时钟偏移、地域不一致、
+  Authorization 异常），并把 `probe.request_id` 一并给出；重试纪律见
+  `baiducloud-cli` 的「错误处理」。
 - 在百度搭子 DuMate 上 `bce auth login` 失败（`baiducloud-gateway`
   Skill 中的 `gateway.mjs host` 报告 `dumate: true`），而上面的检查
   输出的是 `NO_SANDBOX` → 请用户确认安全工作区（Secure Workspace）

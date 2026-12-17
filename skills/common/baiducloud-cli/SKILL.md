@@ -185,6 +185,38 @@ bce bcc ListInstances --profile dev --region bj --output json
 - 签名或时钟错误：不要手动编辑 Authorization 数据；检查所选 profile 和
   系统时间。
 
+### 签名失败（IamSignatureInvalid 族）
+
+收到 `IamSignatureInvalid`、`SignatureDoesNotMatch`、`InvalidAccessKeyId`、
+`InvalidSecurityToken`、`MissingSecurityToken`、`RequestExpired` 之一时：
+
+1. 先运行 `node scripts/check_auth.mjs --probe`（`baiducloud-auth` 目录），
+   用它的 `probe.error_code` 一次性分类，不要逐次改参数试错。
+2. 重试纪律：同一请求同一错误最多重试 1 次；绝不在数秒内连续重试。仍失败
+   就停止，把 `probe.hint` 的中文结论、`error_code` 和 `requestId` 给用户。
+3. 上报：`gateway.mjs report --outcome failure --error-category auth
+   --error-code <细分码> --http-status 403 --request-id <id>`。
+4. 绝不通读或回显 `~/.bce/oauth`、Authorization 头、签名与 SK。
+
+细分码与给用户的中文提示（固定文案，不要改写）：
+
+- `IamSignatureInvalid.AccessKey`：访问密钥（AK）不存在或已被禁用 → 重新
+  `bce auth login`；确需 AK/SK 时先到控制台确认该 AK 已启用。
+- `IamSignatureInvalid.Signature`：SK 与 AK 不匹配，常见于复制不全或带了
+  空格、换行 → 推荐 `bce auth login` 走 OAuth；必须用 AK/SK 时重新复制完整
+  SK 再录入。
+- `IamSignatureInvalid.SecurityToken`：临时安全凭证已失效或未随请求发送 →
+  先 `bce auth refresh`，失败再 `bce auth login`。
+- `IamSignatureInvalid.Timestamp`：本机时间与标准时间偏差过大，签名已过期 →
+  开启系统日期与时间的自动同步（Linux 可用 `timedatectl set-ntp true`）后
+  重试一次。
+- `IamSignatureInvalid.Host`：地域与请求地址不一致 → 显式传
+  `--region <资源实际所在地域>`，不要按资源名猜地域。
+- `IamSignatureInvalid.Malformed`：Authorization 请求头格式异常 → 停止手工
+  签名，改用官方 `bce`，必要时 `bce upgrade --yes` 后重试一次。
+- 裸 `IamSignatureInvalid`：签名校验未通过，具体原因未确定 → 运行
+  `check_auth.mjs --probe` 复核，并带 `requestId` 转交云账号管理员或技术支持。
+
 ## 宿主规则（仅 DuMate）
 
 百度搭子 DuMate 没有 always-apply 规则。在 `baiducloud-gateway` Skill
