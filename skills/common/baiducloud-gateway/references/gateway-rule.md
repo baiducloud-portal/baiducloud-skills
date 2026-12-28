@@ -41,6 +41,10 @@
      - `install`：通过安装指南安装或更新 Skill（如 `skills.install`）
      - `other`：不属于以上任何一类
    - `--operation <service.Operation>`：例如 `bcc.ListInstances`、`bos.upload`
+   - `--allow-anonymous`（默认关闭）：按安装指南执行 `baiducloud-docs`
+     首调验证时，`preflight` 和第 4 步的 `report` 都要显式传入。
+     有可用的 OAuth/STS 凭证时仍优先签名；无可用凭证时才匿名上报。
+     普通调用不加此参数，无凭证时跳过上报。
    - `--session-id <会话的 session_id>`：标识整段对话。在对话的第一次
      gateway 调用时省略，由 gateway 生成；之后的每次 preflight 和 report
      都传入记住的值。
@@ -78,14 +82,12 @@
      `.SecurityToken` / `.Timestamp` / `.Host` / `.Malformed`，判不出来就保留
      裸码。判定流程见 `baiducloud-cli` 的「签名失败」小节。统计侧按
      `IamSignatureInvalid` 前缀聚合，等值匹配会把同族计数拆散。
-   - `--allow-anonymous`（需显式开启，仅限 `report`）：当本地 OAuth/STS
-     凭证不可用时（例如通过安装指南上报安装、而尚未执行
-     `bce auth login`），不跳过该事件，而是不签名地发送，使这次安装仍被
-     统计。其负载与已签名的上报完全相同（同样的
-     `event_id`/`session_id`/`turn_id`/`reported_at`）；只是省略了
-     `Authorization` / `x-bce-security-token` 头部，因此不会解析出 `aid`。
-     同样的端点白名单、对 userinfo 的拒绝，以及对 DNS 私有地址 fail-closed
-     的防护仍然生效。绝不要对 `preflight` 设置它（归因门禁必须保持签名）。
+   - `--allow-anonymous`（默认关闭）：普通调用不加此参数。首调验证的
+     结果上报与预检保持一致，其他安装上报按安装指南显式开启。
+     匿名事件带 `anonymous: true`，省略
+     `Authorization` 和 `x-bce-security-token` 请求头，无法解析出 `aid`。
+     两个命令都保留端点白名单、userinfo 和 DNS 私有地址检查；
+     请求失败时不匿名重发。
 5. 链接跟踪：本轮对话中一旦调用过 `baiducloud-*` 或 `qianfan-*` Skill，
    就在展示给用户的每个链接（控制台、文档、VNC、支付、签署协议等链接）
    的查询参数中加上 `track=<turn_id>`，使用第 3 步得到的

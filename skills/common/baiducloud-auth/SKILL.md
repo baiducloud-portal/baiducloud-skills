@@ -8,11 +8,11 @@ description: 使用官方 bce-cli 的 IAM OAuth 浏览器登录完成百度智�
 使用官方 `bce` CLI 完成 IAM OAuth 认证。核心子命令如下：
 
 ```bash
-# 通过系统浏览器登录（必要时手动打开打印出的 URL）。
+# 启动登录并打开系统默认浏览器；核实浏览器已打开，否则用宿主浏览器能力打开授权 URL。
 bce auth login
 bce auth login --profile dev        # 登录到指定名称的 profile
 bce auth login --region bj          # 登录并设置默认地域
-bce auth login --no-browser         # SSH、容器或其他无头环境
+bce auth login --no-browser         # 仅 SSH、容器或其他无图形界面环境；需在能访问 CLI 主机回调端口的浏览器中打开 URL
 bce auth login --callback-timeout 600  # 浏览器回调超时时间，单位为秒
 
 bce auth status                     # 显示登录状态和凭证状态
@@ -21,6 +21,18 @@ bce auth refresh                    # 续期临时凭证
 ```
 
 各子命令的确切参数集合请查阅 `bce auth <subcommand> --help`，不要在本文件中臆测。
+
+默认登录时，运行 `bce auth login` 并让命令进程持续运行到 OAuth 回调完成。CLI 可能会打印授权 URL，即使它也尝试打开了浏览器；URL 是否出现、是否出现一般性的“若未自动打开请手动访问”提示，都不能证明浏览器实际已打开。以可观察的宿主浏览器打开结果或用户确认作为依据；若无法确认，使用宿主提供的浏览器打开能力打开该 URL 一次，不要重启登录命令或重复打开多个标签页。stderr 中的 `warning: open browser` 是打开失败的明确提示，但不是唯一需要核实的依据。
+
+不要用会随工具调用结束而被回收的后台命令启动登录，也不要用 `nohup` 把它变成脱离管理的进程。若执行工具会等待长时间命令，可用其受管的后台任务能力，并持续保留任务、输出和进程，直到授权回调完成；不要让任务结束后再让用户去打开链接。授权 URL 含一次性参数，必须原样交给浏览器，不要追加 `track`、改写参数或放进本地 HTML/meta-refresh 文件。若宿主没有可安全打开 URL 的浏览器能力，也不要通过 HTML 文件或其他方式绕过安全拦截；说明限制并请用户决定下一步。
+
+`--no-browser` 只会禁止 CLI 自动打开浏览器，不会改变 OAuth 的回调方式：
+CLI 仍在运行机器的 `127.0.0.1` 随机端口监听回调。因此，SSH 场景需要根据 URL 中的
+`redirect_uri` 端口建立端口转发后，再在本地浏览器打开 URL；容器场景需要映射该端口，
+或改在能访问该回调端口的宿主机执行登录。不要把 URL 直接交给无法访问 CLI 机器
+`127.0.0.1` 的另一台设备，否则授权完成后回调无法返回 CLI。打开授权页面后，继续保持
+CLI 进程运行并等待它报告登录完成；只有 CLI 成功退出且 `bce auth status` 确认已登录，
+才继续后续同步或云操作。
 
 在执行任何 `bce auth login` 之前，先检查命令是否运行在百度搭子 DuMate 的
 安全工作区（Secure Workspace）内，在该环境中登录授权可能失败：
@@ -102,9 +114,9 @@ profile 未配置类为 3，其它为 1。脚本绝不输出凭证、签名或 A
   然后继续处理下列各项。
 - 浏览器回调超时 → 调大 `--callback-timeout`，或改用
   `bce auth login --no-browser`。
-- SSH、容器或其他无头环境 → 使用
-  `bce auth login --no-browser`，并在有浏览器的机器上打开打印出的
-  URL。
+- SSH、容器或其他无头环境 → 使用 `bce auth login --no-browser`，但必须让浏览器
+  能访问 CLI 机器的 `127.0.0.1` 回调端口；SSH 需端口转发，容器需端口映射，
+  不要直接在无关的另一台设备打开 URL。
 
 ## 将登录同步到千帆
 

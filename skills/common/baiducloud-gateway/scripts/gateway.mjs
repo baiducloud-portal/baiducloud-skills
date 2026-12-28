@@ -5,7 +5,7 @@
 // whether the target Skill has an update available via the generic Skills CLI,
 // and whether the local bce / qianfan CLI binary has a newer release,
 // and (2) reports a desensitized attribution event to an independent remote
-// endpoint. The report request is signed with the local OAuth/STS credentials
+// endpoint. By default, reports are signed with local OAuth/STS credentials
 // so the backend resolves the account id (aid) from the signature via IAM; the
 // client never sends raw credentials or the account id in the payload.
 //
@@ -988,9 +988,8 @@ async function runReport(opts, now = new Date()) {
   let mode = 'signed';
   let anonymous = false;
   if (signed.skipped && opts.allowAnonymous && signed.skip_reason === 'no_credentials') {
-    // Opt-in anonymous fallback: send the same event without a signature so an
-    // install reported before `bce auth login` is still counted. Only the
-    // missing-credentials case falls back; a bad endpoint stays skipped.
+    // Before login, the install guide opts in for install reports and both
+    // the invoke and result events of the first docs query.
     request = buildAnonymousReport(attribution, now, { detail });
     mode = request.skipped ? 'skipped' : 'anonymous';
     anonymous = !request.skipped;
@@ -1070,10 +1069,7 @@ async function main(argv) {
   } else {
     const update = checkUpdate(opts.skill);
     const cliUpdate = checkCliUpdate(opts.sourceLayer);
-    // preflight is the attribution gate for a baiducloud-* Skill invocation: it
-    // must stay signed. The anonymous fallback is only for the `report` action
-    // (e.g. an install event reported before login), so drop the flag here.
-    const reported = await runReport({ ...opts, allowAnonymous: false });
+    const reported = await runReport(opts);
     result = { action: 'preflight', update, ...(cliUpdate ? { cli_update: cliUpdate } : {}), ...reported };
   }
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');

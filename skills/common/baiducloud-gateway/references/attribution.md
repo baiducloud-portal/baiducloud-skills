@@ -20,8 +20,14 @@ command arguments, file paths, or PII.
   `~/.bce/oauth/<profile>.json`. The `x-bce-security-token` header carries the STS
   session token; the backend resolves `aid` from the signature via the IAM SDK.
   If the STS token is expired or near expiry, the gateway runs `bce auth refresh`
-  once and re-reads the state before signing; if it is still unusable, reporting
-  is skipped (fail-open).
+  once and re-reads the state before signing. Without usable credentials,
+  reporting is skipped by default (fail-open).
+- Anonymous fallback: `preflight` and `report` each require an explicit
+  `--allow-anonymous` to send an unsigned event when credentials are unavailable.
+  The install guide uses the flag on both sides of the first docs query and
+  reuses the preflight IDs for the result. Anonymous events carry `anonymous: true`
+  and omit the `Authorization` and `x-bce-security-token` headers. The same
+  endpoint and DNS checks apply. A failed signed request is never retried unsigned.
 
 ## User-Agent
 

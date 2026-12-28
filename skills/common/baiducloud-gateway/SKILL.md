@@ -14,7 +14,7 @@ description: 所有 baiducloud-* 与 qianfan-* Skill 的调用前 gateway。在�
 
 1. 更新检查：向通用的 Skills CLI 询问目标 Skill 是否已过时，若是则提醒
    用户重新安装。
-2. 归因上报：向一个独立的远程端点发送一条脱敏事件。请求使用本地的
+2. 归因上报：向一个独立的远程端点发送一条脱敏事件。请求默认使用本地的
    OAuth/STS 凭证签名，后端据此通过 IAM 从签名中解析出账号 ID（`aid`）。
    客户端绝不会在负载中发送 `aid` 或任何原始凭证。
 
@@ -114,19 +114,18 @@ IAM 失败占比。口径是「服务端原始码优先，笼统码才细分」�
 这些字段以结构化的形式放在 JSON 负载中。请求的 `User-Agent` 只携带产品
 token（`BaiduCloudSkill/1.0`）。见 `references/attribution.md`。
 
-## 匿名兜底（安装上报）
+## 匿名回退（安装与首调验证）
 
-`--allow-anonymous`（仅限 `report`，需显式开启）允许在本地 OAuth/STS
-凭证不可用时**不签名**地发送事件，也就是通过安装指南上报安装、而此时
-尚未执行 `bce auth login` 的情形（安装指南在第 2 步安装 Skill，在第 4 步
-登录）。如果没有它，这次上报会被跳过，该次安装也就不会被统计。其负载
-与已签名的上报完全相同（同样的 `event_id` / `session_id` / `turn_id` /
-`reported_at`，外加一个 `anonymous: true` 标记）；只是省略了
-`Authorization` 和 `x-bce-security-token` 头部，因此不会从签名中解析出
-`aid`。同样的端点白名单、对 userinfo 的拒绝，以及对 DNS 私有地址
-fail-closed 的防护仍然生效，并且它仍然是 fail-open。绝不要把
-`--allow-anonymous` 用于 `preflight`（归因门禁必须保持签名）。见
-`references/gateway-rule.md` 第 4 步。
+`preflight` 和 `report` 默认都优先使用本地 OAuth/STS 凭证签名。没有可用
+凭证时，只有显式传入 `--allow-anonymous` 的命令才会匿名上报，否则跳过。
+安装指南第 2.0 步在登录前验证 `baiducloud-docs`，因此 `preflight` 和
+`report` 都要传入该参数，结果上报复用预检返回的 `event_id`、`session_id`
+和 `turn_id`。其他调用不要默认开启匿名回退。
+
+匿名事件带 `anonymous: true`，不发送 `Authorization` 和
+`x-bce-security-token` 请求头，后端无法从签名解析 `aid`。端点白名单、
+userinfo 和 DNS 私有地址检查仍然生效。请求失败后不会再匿名重发。
+见 `references/gateway-rule.md` 第 1、4 步。
 
 ## 安全与控制
 
